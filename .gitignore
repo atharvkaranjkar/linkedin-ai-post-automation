@@ -1,3 +1,16 @@
 .env
 __pycache__/
 *.pyc
+.vscode/
+topics.csv
+lambda-deploy.zip
+lambda-environment.json
+lambda-event.json
+lambda-inline-policy.json
+lambda-response.json
+lambda-trust-policy.json
+scheduler-inline-policy.json
+scheduler-target.json
+scheduler-trust-policy.json
+scheduler-window.json
+secret-string.json

@@ -1,7 +1,4 @@
-from openai import OpenAI
-import os
-
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+from aws_llm import ask_aws_llm
 
 def generate_post(topic):
 
@@ -19,9 +16,11 @@ def generate_post(topic):
     - Add 4 hashtags
     """
 
-    response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[{"role":"user","content":prompt}]
+    response = ask_aws_llm(
+        prompt=prompt,
+        model_id="amazon.nova-lite-v1:0",
+        max_tokens=500,
+        temperature=0.7
     )
 
-    return response.choices[0].message.content
+    return response["text"]

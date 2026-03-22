@@ -1,0 +1,104 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: LinkedIn post generator scheduled for weekdays at 10 AM.
+
+Parameters:
+  AwsRegion:
+    Type: String
+    Default: us-east-1
+  EmailSender:
+    Type: String
+  EmailPassword:
+    Type: String
+    NoEcho: true
+  EmailReceiver:
+    Type: String
+  TopicTableName:
+    Type: String
+    Default: linkedin-post-topics
+  ScheduleTimezone:
+    Type: String
+    Default: Asia/Kolkata
+
+Resources:
+  TopicTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Ref TopicTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: topic
+          AttributeType: S
+      KeySchema:
+        - AttributeName: topic
+          KeyType: HASH
+
+  LinkedInPostFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: linkedin-post-generator
+      CodeUri: .
+      Handler: lambda_handler.lambda_handler
+      Runtime: python3.12
+      Timeout: 60
+      MemorySize: 256
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TopicTableName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource: "*"
+      Environment:
+        Variables:
+          AWS_REGION: !Ref AwsRegion
+          EMAIL_SENDER: !Ref EmailSender
+          EMAIL_PASSWORD: !Ref EmailPassword
+          EMAIL_RECEIVER: !Ref EmailReceiver
+          TOPIC_STORE_BACKEND: dynamodb
+          TOPIC_TABLE_NAME: !Ref TopicTableName
+
+  SchedulerExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: invoke-lambda
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt LinkedInPostFunction.Arn
+
+  WeekdayTenAmSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: Trigger LinkedIn post generator Monday-Friday at 10 AM.
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      ScheduleExpression: cron(0 10 ? * MON-FRI *)
+      ScheduleExpressionTimezone: !Ref ScheduleTimezone
+      State: ENABLED
+      Target:
+        Arn: !GetAtt LinkedInPostFunction.Arn
+        RoleArn: !GetAtt SchedulerExecutionRole.Arn
+        Input: '{"source":"aws.scheduler","detail-type":"Scheduled Event"}'
+
+Outputs:
+  LambdaFunctionName:
+    Value: !Ref LinkedInPostFunction
+  LambdaFunctionArn:
+    Value: !GetAtt LinkedInPostFunction.Arn
+  ScheduleName:
+    Value: !Ref WeekdayTenAmSchedule
+  TopicTable:
+    Value: !Ref TopicTable
